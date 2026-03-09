@@ -1233,9 +1233,94 @@ def get_effective_agent_models_to_try(config: "Config") -> List[str]:
     return ordered_models
 
 
+def _resolve_env_refs_in_file(env_path: Path) -> Dict[str, str]:
+    """
+    Parse .env file and resolve ${VAR} and ${VAR:-default} references.
+
+    Supports two syntaxes:
+        ${VAR}           - use value of VAR, error if not set
+        ${VAR:-default} - use value of VAR, or 'default' if not set
+
+    Returns a dict of resolved key-value pairs ready for environment.
+    """
+    import re
+    import logging
+
+    _logger = logging.getLogger(__name__)
+
+    if not env_path.exists():
+        return {}
+
+    pattern = re.compile(r"\$\{([^}:]+)(?::-(.*?))?\}")
+    resolved: Dict[str, str] = {}
+
+    # First pass: collect all key=value pairs
+    raw_values: Dict[str, str] = {}
+    try:
+        with open(env_path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                # Skip comments and empty lines
+                if not line or line.startswith("#"):
+                    continue
+                if "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                key = key.strip()
+                value = value.strip()
+                # Remove surrounding quotes if present
+                if value and (
+                    (value.startswith('"') and value.endswith('"'))
+                    or (value.startswith("'") and value.endswith("'"))
+                ):
+                    value = value[1:-1]
+                raw_values[key] = value
+    except Exception as e:
+        _logger.warning(f"Failed to read .env file: {e}")
+        return {}
+
+    # Second pass: resolve references
+    for key, value in raw_values.items():
+
+        def replace_ref(match):
+            var_name = match.group(1)
+            default_val = match.group(2) if match.group(2) is not None else None
+
+            # First check environment variable
+            env_val = os.environ.get(var_name)
+            if env_val is not None:
+                return env_val
+            # Then check already resolved values from this .env file
+            if var_name in resolved:
+                return resolved[var_name]
+            # Then check raw values from this .env file
+            if var_name in raw_values:
+                return raw_values[var_name]
+            # Use default if provided
+            if default_val is not None:
+                return default_val
+            # No value found - return original pattern to signal error
+            _logger.warning(
+                f"Environment variable '{var_name}' referenced in .env is not set"
+            )
+            return match.group(0)  # Keep original to indicate unresolved
+
+        resolved[key] = pattern.sub(replace_ref, value)
+
+    return resolved
+
+def _apply_resolved_env(resolved: Dict[str, str], override: bool = False):
+    """Apply resolved environment variables to os.environ."""
+    for key, value in resolved.items():
+        if override or key not in os.environ:
+            os.environ[key] = value
+
+
 def setup_env(override: bool = False):
     """
     Initialize environment variables from .env file.
+
+    Supports ${VAR} and ${VAR:-default} references in .env values.
 
     Args:
         override: If True, overwrite existing environment variables with values
@@ -1257,6 +1342,9 @@ def setup_env(override: bool = False):
     preexisting_compose_sensitive_keys = {
         key for key in compose_sensitive_keys if key in os.environ
     }
+    resolved = _resolve_env_refs_in_file(env_path)
+    if resolved:
+        _apply_resolved_env(resolved, override=False)
     load_dotenv(dotenv_path=env_path, override=override)
     try:
         raw_env_values = dotenv_values(env_path, interpolate=False)
