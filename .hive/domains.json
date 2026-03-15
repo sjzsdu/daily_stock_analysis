@@ -1,0 +1,137 @@
+{
+  "structureHash": "py-stock-analysis-v1",
+  "discoveredAt": "2026-03-13T12:00:00Z",
+  "source": "static",
+  "domains": [
+    {
+      "id": "core",
+      "name": "Core Analysis Engine",
+      "description": "Core stock analysis logic including market analyzer, stock analyzer, notification generation and search services",
+      "paths": [
+        "src/analyzer.py",
+        "src/stock_analyzer.py",
+        "src/market_analyzer.py",
+        "src/notification.py",
+        "src/search_service.py",
+        "src/storage.py",
+        "src/config.py",
+        "src/scheduler.py"
+      ],
+      "techStack": ["Python", "AkShare", "Tushare", "YFinance", "LiteLLM"],
+      "responsibilities": "Main business logic for stock analysis, market overview, stock recommendations, and decision dashboard generation. Coordinates data fetching, AI analysis, and notification sending.",
+      "interfaces": ["main.py", "webui.py", "server.py"],
+      "dependencies": ["data_provider", "notification_sender", "strategies", "agent"],
+      "conventions": ["Python 3.10+", "black formatter", "isort", "flake8 linting"]
+    },
+    {
+      "id": "api",
+      "name": "REST API Server",
+      "description": "FastAPI-based REST API for external integrations",
+      "paths": ["api/"],
+      "techStack": ["FastAPI", "Python"],
+      "responsibilities": "Provides RESTful API endpoints for external integrations, serves web UI, handles authentication",
+      "interfaces": ["api/app.py"],
+      "dependencies": ["core", "data_provider"],
+      "conventions": ["FastAPI best practices", "dependency injection"]
+    },
+    {
+      "id": "bot",
+      "name": "IM Bot Platform",
+      "description": "Telegram/Feishu/Dingtalk bot commands and handlers",
+      "paths": ["bot/"],
+      "techStack": ["Python", "Telegram Bot API", "Feishu API", "Dingtalk API"],
+      "responsibilities": "Handles bot commands, user interactions, portfolio import via images/clipboard",
+      "interfaces": ["bot/dispatcher.py", "bot/handler.py"],
+      "dependencies": ["core", "data_provider", "agent"],
+      "conventions": ["Modular command structure", "platform abstraction"]
+    },
+    {
+      "id": "data_provider",
+      "name": "Data Provider Layer",
+      "description": "Multi-source market data fetching (A-share, HK, US stocks)",
+      "paths": ["data_provider/"],
+      "techStack": ["AkShare", "Tushare", "Pytdx", "Baostock", "YFinance", "EFinance"],
+      "responsibilities": "Fetches real-time and historical market data from multiple sources, handles data normalization",
+      "interfaces": ["data_provider/base.py", "data_provider/akshare_fetcher.py"],
+      "dependencies": [],
+      "conventions": ["Fetcher abstraction", "retry mechanism", "data caching"]
+    },
+    {
+      "id": "strategies",
+      "name": "Trading Strategy System",
+      "description": "Built-in trading strategies (A-share 3-stage, US Regime, MA Golden Cross, etc.)",
+      "paths": ["strategies/"],
+      "techStack": ["Python", "YAML configuration"],
+      "responsibilities": "Defines trading strategies, generates strategy-specific analysis and recommendations",
+      "interfaces": ["strategies/*.yaml"],
+      "dependencies": ["data_provider"],
+      "conventions": ["YAML-based strategy definition", "modular strategy implementation"]
+    },
+    {
+      "id": "agent",
+      "name": "AI Agent System",
+      "description": "LLM-powered Q&A system for stock strategy consultation",
+      "paths": ["src/agent/"],
+      "techStack": ["Python", "LiteLLM", "LangChain"],
+      "responsibilities": "Multi-turn conversation for strategy queries, supports 11+ built-in strategies",
+      "interfaces": ["src/agent/*.py"],
+      "dependencies": ["core", "data_provider", "strategies"],
+      "conventions": ["Agent framework abstraction", "tool calling"]
+    },
+    {
+      "id": "notification_sender",
+      "name": "Notification Sender",
+      "description": "Multi-channel notification delivery (WeCom, Feishu, Telegram, Email)",
+      "paths": ["src/notification_sender/"],
+      "techStack": ["Python", "Webhooks"],
+      "responsibilities": "Sends analysis reports to users via multiple channels",
+      "interfaces": ["src/notification_sender/*.py"],
+      "dependencies": ["core"],
+      "conventions": ["Platform adapters", "message formatting"]
+    },
+    {
+      "id": "apps",
+      "name": "Desktop & Web Applications",
+      "description": "DSA Desktop and DSA Web applications",
+      "paths": ["apps/dsa-desktop/", "apps/dsa-web/"],
+      "techStack": ["Python", "PyQt/Tkinter", "Web"],
+      "responsibilities": "Desktop and web UI for the stock analysis system",
+      "interfaces": ["apps/*/"],
+      "dependencies": ["core", "api"],
+      "conventions": ["Standalone applications"]
+    },
+    {
+      "id": "tests",
+      "name": "Test Suite",
+      "description": "Comprehensive test suite for all components",
+      "paths": ["tests/"],
+      "techStack": ["Python", "pytest", "unittest"],
+      "responsibilities": "Ensures code quality and prevents regressions",
+      "interfaces": ["test.sh"],
+      "dependencies": ["core", "api", "data_provider", "bot"],
+      "conventions": ["pytest framework", "test coverage"]
+    },
+    {
+      "id": "infra",
+      "name": "Infrastructure",
+      "description": "Docker and CI/CD configuration",
+      "paths": ["docker/", ".github/", "Dockerfile", "docker-compose.yml"],
+      "techStack": ["Docker", "GitHub Actions", "docker-compose"],
+      "responsibilities": "Containerization and automated CI/CD pipelines",
+      "interfaces": [".github/workflows/*.yml", "docker/*"],
+      "dependencies": [],
+      "conventions": ["Docker best practices", "GitHub Actions workflows"]
+    },
+    {
+      "id": "docs",
+      "name": "Documentation",
+      "description": "Project documentation and guides",
+      "paths": ["docs/", "README.md", "AGENTS.md"],
+      "techStack": ["Markdown"],
+      "responsibilities": "User guides, API docs, FAQ, changelog",
+      "interfaces": ["docs/*.md"],
+      "dependencies": [],
+      "conventions": ["Chinese/English documentation"]
+    }
+  ]
+}
