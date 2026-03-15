@@ -24,6 +24,7 @@ from api.v1.schemas.stocks import (
     ExtractFromImageResponse,
     ExtractItem,
     KLineData,
+    KLineResponse,
     StockHistoryResponse,
     StockProfileResponse,
     StockQuote,
@@ -591,4 +592,97 @@ def get_stock_history(
                 "error": "internal_error",
                 "message": f"获取历史行情失败: {str(e)}"
             }
+        )
+
+
+@router.get(
+    "/kline",
+    response_model=KLineResponse,
+    responses={
+        200: {"description": "K线数据"},
+        422: {"description": "无效的参数", "model": ErrorResponse},
+        500: {"description": "服务器错误", "model": ErrorResponse},
+    },
+    summary="获取股票K线数据",
+    description="获取指定股票的K线数据（支持日线/周线/月线）",
+)
+def get_stock_kline(
+    stock_code: str = Query(..., description="股票代码", min_length=1),
+    period: str = Query(
+        "day", description="K线周期: day | week | month", pattern="^(day|week|month)$"
+    ),
+    start_date: Optional[str] = Query(None, description="开始日期 (YYYY-MM-DD)"),
+    end_date: Optional[str] = Query(None, description="结束日期 (YYYY-MM-DD)"),
+) -> KLineResponse:
+    """
+    获取股票K线数据
+
+    支持日线、周线、月线三种周期的K线数据。
+
+    Args:
+        stock_code: 股票代码（如 600519）
+        period: K线周期 (day=日线, week=周线, month=月线)
+        start_date: 开始日期 (YYYY-MM-DD)，可选，默认最近30天
+        end_date: 结束日期 (YYYY-MM-DD)，可选，默认当天
+
+    Returns:
+        KLineResponse: K线数据
+    """
+    try:
+        service = StockService()
+
+        # 计算 days 参数
+        days = 30  # 默认获取30个周期
+        if start_date and end_date:
+            # 如果提供了日期范围，计算天数
+            from datetime import datetime
+
+            try:
+                start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+                end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+                days = max(1, (end_dt - start_dt).days + 1)
+            except ValueError:
+                pass  # 使用默认 days
+
+        result = service.get_history_data(
+            stock_code=stock_code,
+            period=period,
+            days=days,
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+        # 转换为响应模型
+        data = [
+            KLineData(
+                date=item.get("date"),
+                open=item.get("open"),
+                high=item.get("high"),
+                low=item.get("low"),
+                close=item.get("close"),
+                volume=item.get("volume"),
+                amount=item.get("amount"),
+                pct_chg=item.get("pct_chg"),
+            )
+            for item in result.get("data", [])
+        ]
+
+        return KLineResponse(
+            code=result.get("code", stock_code),
+            name=result.get("name"),
+            period=result.get("period", period),
+            data=data,
+            source=result.get("source"),
+        )
+
+    except ValueError as e:
+        # period 参数不支持的错误
+        raise HTTPException(
+            status_code=422, detail={"error": "invalid_parameter", "message": str(e)}
+        )
+    except Exception as e:
+        logger.error(f"Failed to get K-line data: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail={"error": "internal_error", "message": f"获取K线数据失败: {str(e)}"},
         )

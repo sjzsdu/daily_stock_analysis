@@ -58,12 +58,13 @@ class KLineData(BaseModel):
     """K 线数据点"""
     
     date: str = Field(..., description="日期")
-    open: float = Field(..., description="开盘价")
-    high: float = Field(..., description="最高价")
-    low: float = Field(..., description="最低价")
-    close: float = Field(..., description="收盘价")
+    open: Optional[float] = Field(None, description="开盘价")
+    high: Optional[float] = Field(None, description="最高价")
+    low: Optional[float] = Field(None, description="最低价")
+    close: Optional[float] = Field(None, description="收盘价")
     volume: Optional[float] = Field(None, description="成交量")
     amount: Optional[float] = Field(None, description="成交额")
+    pct_chg: Optional[float] = Field(None, description="涨跌幅 (%)")
     change_percent: Optional[float] = Field(None, description="涨跌幅 (%)")
     
     model_config = ConfigDict(json_schema_extra={
@@ -94,6 +95,18 @@ class ExtractFromImageResponse(BaseModel):
     codes: List[str] = Field(..., description="提取的股票代码（已去重，向后兼容）")
     items: List[ExtractItem] = Field(default_factory=list, description="提取结果明细（代码+名称+置信度）")
     raw_text: Optional[str] = Field(None, description="原始 LLM 响应（调试用）")
+
+
+class KLineResponse(BaseModel):
+    """K线数据接口响应（/api/v1/stocks/kline）"""
+
+    code: str = Field(..., description="股票代码")
+    name: Optional[str] = Field(None, description="股票名称")
+    period: str = Field(..., description="K线周期: day/week/month")
+    data: List[KLineData] = Field(default_factory=list, description="K线数据列表")
+    source: Optional[str] = Field(None, description="数据源")
+
+    model_config = ConfigDict(json_schema_extra={'example': {'code': '600519', 'name': '贵州茅台', 'period': 'day', 'data': [{'date': '2024-01-01', 'open': 1800.0, 'high': 1850.0, 'low': 1790.0, 'close': 1830.0, 'volume': 1250000, 'amount': 2250000000, 'pct_chg': 1.5}], 'source': 'efinance'}})
 
 
 class StockHistoryResponse(BaseModel):

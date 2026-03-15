@@ -89,7 +89,9 @@ class StockService:
         self,
         stock_code: str,
         period: str = "daily",
-        days: int = 30
+        days: int = 30,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         获取股票历史行情
@@ -103,25 +105,35 @@ class StockService:
             历史行情数据字典
             
         Raises:
-            ValueError: 当 period 不是 daily 时抛出（weekly/monthly 暂未实现）
+            ValueError: 当 period 不是支持的日线、周线或月线周期时抛出
         """
-        # 验证 period 参数，只支持 daily
-        if period != "daily":
+        period_map = {
+            "daily": "day", "day": "day",
+            "weekly": "week", "week": "week",
+            "monthly": "month", "month": "month",
+        }
+        normalized_period = period_map.get(period.lower())
+        if normalized_period is None:
             raise ValueError(
-                f"暂不支持 '{period}' 周期，目前仅支持 'daily'。"
-                "weekly/monthly 聚合功能将在后续版本实现。"
+                f"无效的 period 参数: '{period}'。支持 day/week/month 或 daily/weekly/monthly"
             )
-        
+
         try:
             # 调用数据获取器获取历史数据
             from data_provider.base import DataFetcherManager
             
             manager = DataFetcherManager()
-            df, source = manager.get_daily_data(stock_code, days=days)
+            if normalized_period == "day" and start_date is None and end_date is None:
+                df, source = manager.get_daily_data(stock_code, days=days)
+            else:
+                df, source = manager.get_period_data(
+                    stock_code=stock_code, period=normalized_period,
+                    start_date=start_date, end_date=end_date, days=days,
+                )
             
             if df is None or df.empty:
                 logger.warning(f"Failed to get historical data for {stock_code}")
-                return {"stock_code": stock_code, "period": period, "data": []}
+                return {"stock_code": stock_code, "code": stock_code, "stock_name": None, "name": None, "period": normalized_period, "data": [], "source": None}
             
             # 获取股票名称
             stock_name = manager.get_stock_name(stock_code)
@@ -152,19 +164,23 @@ class StockService:
                 
                 data.append({
                     "date": date_str,
-                    "open": 0.0 if ohlc_synthesized else float(row.get("open", 0)),
-                    "high": 0.0 if ohlc_synthesized else float(row.get("high", 0)),
-                    "low": 0.0 if ohlc_synthesized else float(row.get("low", 0)),
-                    "close": float(row.get("close", 0)),
-                    "volume": float(row.get("volume", 0)) if row.get("volume") else None,
-                    "amount": float(row.get("amount", 0)) if row.get("amount") else None,
-                    "change_percent": float(row.get("pct_chg", 0)) if row.get("pct_chg") else None,
+                    "open": 0.0 if ohlc_synthesized else (float(row.get("open")) if row.get("open") is not None else None),
+                    "high": 0.0 if ohlc_synthesized else (float(row.get("high")) if row.get("high") is not None else None),
+                    "low": 0.0 if ohlc_synthesized else (float(row.get("low")) if row.get("low") is not None else None),
+                    "close": float(row.get("close")) if row.get("close") is not None else None,
+                    "volume": float(row.get("volume")) if row.get("volume") is not None else None,
+                    "amount": float(row.get("amount")) if row.get("amount") is not None else None,
+                    "pct_chg": float(row.get("pct_chg")) if row.get("pct_chg") is not None else None,
+                    "change_percent": float(row.get("pct_chg")) if row.get("pct_chg") is not None else None,
                 })
             
             return {
                 "stock_code": stock_code,
                 "stock_name": stock_name,
-                "period": period,
+                "code": stock_code,
+                "name": stock_name,
+                "source": source,
+                "period": normalized_period,
                 "data": data,
                 "price_adjustment": price_adjustment,
                 "ohlc_synthesized": ohlc_synthesized,
@@ -172,10 +188,10 @@ class StockService:
             
         except ImportError:
             logger.warning("DataFetcherManager not found, returning empty data")
-            return {"stock_code": stock_code, "period": period, "data": []}
+            return {"stock_code": stock_code, "code": stock_code, "stock_name": None, "name": None, "period": normalized_period, "data": [], "source": None}
         except Exception as e:
             logger.error(f"Failed to get historical data: {e}", exc_info=True)
-            return {"stock_code": stock_code, "period": period, "data": []}
+            return {"stock_code": stock_code, "code": stock_code, "stock_name": None, "name": None, "period": normalized_period, "data": [], "source": None}
     
     def _get_placeholder_quote(self, stock_code: str) -> Dict[str, Any]:
         """

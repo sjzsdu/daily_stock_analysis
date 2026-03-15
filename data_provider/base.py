@@ -632,6 +632,94 @@ class BaseFetcher(ABC):
         return df
     
     @staticmethod
+    def aggregate_to_period(df: pd.DataFrame, period: str) -> pd.DataFrame:
+        """
+        将日线数据聚合为周线或月线数据
+
+        Args:
+            df: 日线数据 DataFrame
+            period: 目标周期 ('week' | 'month')
+
+        Returns:
+            聚合后的 DataFrame
+        """
+        if df is None or df.empty:
+            return df
+
+        df = df.copy()
+
+        # 确保日期列为 datetime 类型
+        if "date" in df.columns:
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.set_index("date").sort_index()
+
+            if period == "week":
+                # 周线聚合：按周进行聚合
+                # 使用 W-MON 频率，以周一为一周开始
+                freq = "W-MON"
+                agg_dict = {
+                    "open": "first",  # 周一开盘价
+                    "high": "max",  # 周内最高价
+                    "low": "min",  # 周内最低价
+                    "close": "last",  # 周五收盘价
+                    "volume": "sum",  # 周成交量
+                    "amount": "sum",  # 周成交额
+                }
+            elif period == "month":
+                # 月线聚合：按月进行聚合
+                freq = "ME"  # 月末
+                agg_dict = {
+                    "open": "first",  # 月初开盘价
+                    "high": "max",  # 月内最高价
+                    "low": "min",  # 月内最低价
+                    "close": "last",  # 月末收盘价
+                    "volume": "sum",  # 月成交量
+                    "amount": "sum",  # 月成交额
+                }
+            else:
+                # 无需聚合
+                return df.reset_index()
+
+            # 执行聚合
+            aggregated = df.resample(freq).agg(agg_dict)
+
+            # 移除 NaN 行（不完整的周/月）
+            aggregated = aggregated.dropna(subset=["close"])
+
+            # 计算涨跌幅 (pct_chg)
+            aggregated["pct_chg"] = aggregated["close"].pct_change() * 100
+            aggregated["pct_chg"] = aggregated["pct_chg"].round(2)
+
+            # 重新计算技术指标
+            aggregated = aggregated.copy()
+            # 移动平均线
+            aggregated["ma5"] = (
+                aggregated["close"].rolling(window=5, min_periods=1).mean()
+            )
+            aggregated["ma10"] = (
+                aggregated["close"].rolling(window=10, min_periods=1).mean()
+            )
+            aggregated["ma20"] = (
+                aggregated["close"].rolling(window=20, min_periods=1).mean()
+            )
+
+            # 量比：当日成交量 / 5日平均成交量
+            avg_volume_5 = aggregated["volume"].rolling(window=5, min_periods=1).mean()
+            aggregated["volume_ratio"] = aggregated["volume"] / avg_volume_5.shift(1)
+            aggregated["volume_ratio"] = aggregated["volume_ratio"].fillna(1.0)
+
+            # 保留2位小数
+            for col in ["ma5", "ma10", "ma20", "volume_ratio"]:
+                if col in aggregated.columns:
+                    aggregated[col] = aggregated[col].round(2)
+
+            # 重置索引，将 date 变回列
+            aggregated = aggregated.reset_index()
+            return aggregated
+
+        return df
+
+    @staticmethod
     def random_sleep(min_seconds: float = 1.0, max_seconds: float = 3.0) -> None:
         """
         智能随机休眠（Jitter）
@@ -2280,6 +2368,73 @@ class DataFetcherManager:
         )
         raise DataFetchError(error_summary)
     
+    def get_period_data(
+        self,
+        stock_code: str,
+        period: str = "day",
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        days: int = 30,
+    ) -> Tuple[pd.DataFrame, str]:
+        """
+        获取指定周期的K线数据（支持日线/周线/月线）
+
+        Args:
+            stock_code: 股票代码
+            period: K线周期 ('day' | 'week' | 'month')
+            start_date: 开始日期 (可选)
+            end_date: 结束日期 (可选，默认当天)
+            days: 获取天数（当 start_date 未指定时使用）
+
+        Returns:
+            Tuple[DataFrame, str]: (数据, 成功的数据源名称)
+
+        Raises:
+            ValueError: period 参数无效时抛出
+        """
+        # 验证 period 参数
+        valid_periods = ["day", "week", "month"]
+        if period not in valid_periods:
+            raise ValueError(
+                f"无效的 period 参数: '{period}'。支持的值: {valid_periods}"
+            )
+
+        # 对于日线，直接调用现有的 get_daily_data
+        if period == "day":
+            return self.get_daily_data(
+                stock_code=stock_code,
+                start_date=start_date,
+                end_date=end_date,
+                days=days,
+            )
+
+        # 对于周线/月线，需要获取更多历史数据再聚合
+        # 周线需要更多历史数据来确保聚合结果完整
+        # 月线需要更多历史数据
+        if period == "week":
+            # 周线需要至少 3 倍的数据量来确保聚合后有足够的数据点
+            adjusted_days = days * 3
+        else:  # month
+            # 月线需要至少 5 倍的数据量
+            adjusted_days = days * 5
+
+        # 获取日线数据
+        df, source = self.get_daily_data(
+            stock_code=stock_code,
+            start_date=start_date,
+            end_date=end_date,
+            days=max(adjusted_days, days),  # 确保不少于原始请求的天数
+        )
+
+        # 聚合为周线或月线
+        df = BaseFetcher.aggregate_to_period(df, period)
+
+        logger.info(
+            f"Aggregated {stock_code} {period} data: {adjusted_days} days -> {len(df)} rows"
+        )
+
+        return df, source
+
     @property
     def available_fetchers(self) -> List[str]:
         """返回可用数据源名称列表"""

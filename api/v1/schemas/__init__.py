@@ -49,6 +49,7 @@ from api.v1.schemas.stocks import (
     StockQuote,
     StockHistoryResponse,
     KLineData,
+    KLineResponse,
     StockProfileResponse,
 )
 from api.v1.schemas.backtest import (
@@ -187,6 +188,7 @@ __all__ = [
     "StockQuote",
     "StockHistoryResponse",
     "KLineData",
+    "KLineResponse",
     "StockProfileResponse",
     # backtest
     "BacktestRunRequest",
