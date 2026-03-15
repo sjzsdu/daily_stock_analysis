@@ -5,6 +5,7 @@ import type {
   ReportSummary as ReportSummaryType,
 } from '../../types/analysis';
 import { Badge, Button, Card, ScoreGauge } from '../common';
+import { KLineChart } from '../chart';
 import { formatDateTime } from '../../utils/format';
 import { getMarketPhaseSummaryLabel, getPartialBarLabel } from '../../utils/marketPhase';
 import { getReportText, normalizeReportLanguage } from '../../utils/reportLanguage';
@@ -362,6 +363,9 @@ export const ReportOverview: React.FC<ReportOverviewProps> = ({
               </div>
             </Card>
           </div>
+
+          {/* K线图表 */}
+          <KLineChart stockCode={meta.stockCode} height={350} />
 
           {preparedRelatedBoards.length > 0 && (
             <Card variant="bordered" padding="sm" className="home-panel-card min-w-0 max-w-full text-left">

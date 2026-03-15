@@ -2,6 +2,25 @@ import apiClient from './index';
 import { toCamelCase } from './utils';
 import { resolveActiveUiLanguage } from '../utils/format';
 
+export type KLineData = {
+  date: string;
+  open?: number | null;
+  high?: number | null;
+  low?: number | null;
+  close?: number | null;
+  volume?: number | null;
+  amount?: number | null;
+  pct_chg?: number | null;
+};
+
+export type KLineResponse = {
+  code: string;
+  name?: string | null;
+  period: string;
+  data: KLineData[];
+  source?: string | null;
+};
+
 export type ExtractItem = {
   code?: string | null;
   name?: string | null;
@@ -35,6 +54,23 @@ export type StockHistoryResponse = {
 };
 
 export const stocksApi = {
+  /**
+   * 获取股票K线数据
+   */
+  async getKline(
+    stockCode: string,
+    period: 'day' | 'week' | 'month' = 'day',
+    startDate?: string,
+    endDate?: string
+  ): Promise<KLineResponse> {
+    const params = new URLSearchParams({ stock_code: stockCode, period });
+    if (startDate) params.append('start_date', startDate);
+    if (endDate) params.append('end_date', endDate);
+
+    const response = await apiClient.get(`/api/v1/stocks/kline?${params.toString()}`);
+    return response.data as KLineResponse;
+  },
+
   async extractFromImage(file: File): Promise<ExtractFromImageResponse> {
     const formData = new FormData();
     formData.append('file', file);
