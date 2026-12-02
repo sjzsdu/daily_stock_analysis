@@ -652,17 +652,28 @@ def get_stock_kline(
             end_date=end_date,
         )
 
-        # 转换为响应模型
+        # 转换为响应模型，处理 NaN 值
+        def clean_value(v):
+            """清理数值，处理 NaN 和 Inf 值"""
+            if v is None:
+                return None
+            if isinstance(v, float):
+                import math
+
+                if math.isnan(v) or math.isinf(v):
+                    return None
+            return v
+
         data = [
             KLineData(
                 date=item.get("date"),
-                open=item.get("open"),
-                high=item.get("high"),
-                low=item.get("low"),
-                close=item.get("close"),
-                volume=item.get("volume"),
-                amount=item.get("amount"),
-                pct_chg=item.get("pct_chg"),
+                open=clean_value(item.get("open")),
+                high=clean_value(item.get("high")),
+                low=clean_value(item.get("low")),
+                close=clean_value(item.get("close")),
+                volume=clean_value(item.get("volume")),
+                amount=clean_value(item.get("amount")),
+                pct_chg=clean_value(item.get("pct_chg")),
             )
             for item in result.get("data", [])
         ]
